@@ -371,6 +371,8 @@ class DBMSRequestHandler(SimpleHTTPRequestHandler):
                     self.send_json(self._get_member_fixtures(self._get_auth_token()))
                 elif path == "/api/admin/members":
                     self.send_json(self._get_admin_members(self._get_auth_token()))
+                elif path == "/api/admin/verify-member":
+                    self._send_result(self._verify_admin_member(self._get_auth_token(), qp))
                 elif path == "/api/facilities":
                     self.send_json(self._get_facilities())
                 else:
@@ -1349,6 +1351,48 @@ LIMIT 50;""",
         rows = [dict(r) for r in c.fetchall()]
         conn.close()
         return {"success": True, "members": rows}
+
+    def _verify_admin_member(self, token, qp=None):
+        """Temporary read-only admin endpoint to check if a member exists by name."""
+        session = self._get_session(token)
+        if not session:
+            return {"success": False, "error": "Unauthorized. Admin authentication required."}, 401
+        if session.get("role") != "admin":
+            return {"success": False, "error": "Forbidden. Admin privileges required."}, 403
+
+        target_name = "Gourav"
+        if qp and "name" in qp and qp["name"]:
+            candidate = qp["name"][0].strip()
+            if candidate:
+                target_name = candidate
+
+        conn = get_db()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT COUNT(*) AS total FROM member")
+            total_members = c.fetchone()["total"]
+
+            c.execute(
+                """
+                SELECT member_id, name, status, join_date
+                FROM member
+                WHERE LOWER(name) LIKE LOWER(?)
+                ORDER BY member_id ASC
+                """,
+                (f"%{target_name}%",),
+            )
+            matches = [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+        return {
+            "success": True,
+            "query_name": target_name,
+            "exists": len(matches) > 0,
+            "match_count": len(matches),
+            "total_members": total_members,
+            "matches": matches,
+        }, 200
 
     def _update_member_status(self, token, data):
         session = self._get_session(token)
