@@ -1,6 +1,8 @@
 // Sports Club Management System - API Layer
 (function() {
-  const API_BASE = window.location.protocol === 'file:' ? 'http://127.0.0.1:5000' : '';
+  const API_BASE = window.location.protocol === 'file:'
+    ? 'http://127.0.0.1:5000'
+    : 'https://sports-club-management-system-imee.onrender.com';
   const TOKEN_KEY = 'authToken';
 
   function getToken() {
