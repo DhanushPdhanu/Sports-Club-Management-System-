@@ -2,10 +2,9 @@
 
 Relational Database Management System (RDBMS) normalized to Third Normal Form (3NF) for managing sports clubs, memberships, training facilities, tournaments, match fixtures, and payments.
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![SQLite](https://img.shields.io/badge/SQLite-Embedded%20RDBMS-lightblue.svg)](https://www.sqlite.org/)
-[![Flask](https://img.shields.io/badge/Flask-REST%20API-black.svg)](https://palletsprojects.com/p/flask/)
-[![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-Current%20runtime-lightblue.svg)](https://www.sqlite.org/)
+[![MySQL](https://img.shields.io/badge/MySQL-Planned%20migration-orange.svg)](https://www.mysql.com/)
 
 ---
 
@@ -13,42 +12,46 @@ Relational Database Management System (RDBMS) normalized to Third Normal Form (3
 
 The Sports Club Management System is a database management project engineered to streamline athletic club administration. It eliminates data redundancy and guarantees relational integrity across complex sports club operations including multi-tier memberships, trainer allocations, facility reservations, multi-stage tournament scheduling, and payment accounting.
 
+**Current runtime:** Python standard-library HTTP server + SQLite (`sql/sports_club.db`).  
+**Planned:** Flask API + MySQL (not required to run the app today).
+
 ---
 
 ## Architecture and Key Features
 
-- Strict Third Normal Form (3NF): Engineered schema with 10 relational tables, foreign key cascades, and check constraints preventing functional dependencies and deletion anomalies.
-- RESTful Backend API: Built with Python and Flask (backend/app.py), providing endpoints for CRUD operations, member lookups, and tournament statistics.
-- Interactive Web Management Dashboard: Responsive web frontend (frontend/index.html) featuring analytical data cards, membership rosters, and facility schedules.
-- Interactive CLI Management Utility: Terminal-based management interface (backend/cli.py) for administrative queries, member registration, and batch SQL execution.
-- Analytical Views and Automated Triggers: Pre-compiled database views for tournament standings and membership revenue reporting, paired with triggers enforcing payment state validation.
+- Strict Third Normal Form (3NF): Engineered schema with **12 relational tables**, foreign key cascades, and check constraints.
+- Web Backend API: `backend/app.py` (Python `http.server`) serving the frontend and JSON endpoints for auth, member portal, admin cockpit, and Smart SQL.
+- Interactive Web Management Dashboard: `frontend/index.html` with member portal, admin table explorer, and Smart SQL studio.
+- Interactive CLI Viewer: `backend/cli.py` for inspecting tables and running SQL against the local SQLite file.
+- Analytical Views: SQLite views for team overview, facility utilization, fixtures, and revenue. Additional PostgreSQL views/triggers live in `sql/schema.sql` for the documented DBMS design (not executed by the current SQLite server).
 
 ---
 
 ## Database Schema & Table Dictionary
 
+Runtime SQLite tables (also defined in `backend/db_manager.py`):
+
 ```
-+-------------------------------------------------------------------------+
-|                              SPORTS CLUB DB                             |
-+-------------------------------------------------------------------------+
-|  Members       ---> Memberships  ---> Payments                         |
-|  Trainers      ---> Training_Sessions                                  |
-|  Facilities    ---> Bookings                                           |
-|  Tournaments   ---> Matches      ---> Match_Participants               |
-+-------------------------------------------------------------------------+
+membership_plan ──< payment >── member >──< club_member >── club
+sport ──< club, training_session, team, tournament
+coach ──< club, training_session, team
+facility ──< training_session, fixture
+club ──< team
+tournament ──< fixture
 ```
 
-### Relational Tables
-1. Members: Core member profiles (ID, name, email, phone, emergency contact, join date).
-2. Membership_Types: Tier catalog (Bronze, Silver, Gold, Platinum, fees, duration, facility access rights).
-3. Memberships: Active and historical member subscriptions with expiry tracking.
-4. Trainers: Certified coaches, specializations, hourly billing rates, and contact details.
-5. Training_Sessions: Individual and group coaching appointments linking members, trainers, and time slots.
-6. Facilities: Sports infrastructure (Tennis courts, Swimming pools, Gymnasiums, Pitch rentals).
-7. Bookings: Facility reservations with slot conflict prevention and status tracking.
-8. Tournaments: Athletic events, start/end dates, entry fees, and prize distribution.
-9. Matches: Tournament fixtures, rounds, dates, and official match outcomes.
-10. Payments: Transaction ledger tracking membership renewals, bookings, invoices, and payment methods.
+1. `membership_plan` — Subscription tier catalog (name, duration, fee).
+2. `sport` — Sports disciplines offered by the club.
+3. `facility` — Venues, courts, and capacity/status.
+4. `coach` — Certified coaches and contact details.
+5. `club` — Sport franchises with an optional head coach.
+6. `member` — Athlete profiles, login password hash, membership status.
+7. `club_member` — M:N enrollment of members in clubs with tactical roles.
+8. `payment` — Subscription payment ledger linked to a member and plan.
+9. `training_session` — Practice sessions (sport, coach, venue, time slot).
+10. `team` — Competitive squads belonging to a club (`sport_id` retained).
+11. `tournament` — Competitive events by sport and format.
+12. `fixture` — Matches between two teams at a venue.
 
 ---
 
@@ -57,60 +60,81 @@ The Sports Club Management System is a database management project engineered to
 ```
 Sports-Club/
 ├── backend/
-│   ├── app.py                   # Flask REST API server and routing
-│   ├── cli.py                   # Administrative command-line management interface
-│   └── db_manager.py            # SQLite connection manager and SQL query execution helper
+│   ├── app.py                   # Web server, API routes, Smart SQL
+│   ├── cli.py                   # SQLite command-line table viewer
+│   └── db_manager.py            # SQLite schema create + seed helper
 ├── frontend/
-│   ├── index.html               # Web management portal
+│   ├── index.html               # Web management portal (login, member, admin)
 │   ├── er_diagram.html          # Interactive visual Entity-Relationship diagram
 │   ├── presentation.html        # Academic project presentation slides
-│   └── er.jpeg                  # Schema ER diagram graphic
+│   └── presentation1.html       # Conceptual design slides
 ├── sql/
-│   ├── schema.sql               # DDL schema definition with 3NF constraints and indexes
-│   ├── populate_data.sql        # Realistic sample data seed script
-│   ├── queries.sql              # Complex analytical queries, joins, and aggregations
-│   └── setup_database.ps1       # Automated PowerShell database initialization script
-├── start.bat                    # One-click Windows startup script
-└── README.md                    # Project documentation
+│   ├── sports_club.db           # Live SQLite database (current runtime)
+│   ├── schema.sql               # PostgreSQL DDL (design reference / Workbench)
+│   ├── populate_data.sql        # Sample data seed script
+│   ├── queries.sql              # Analytical queries (joins, aggregates)
+│   └── setup_database.ps1       # Optional PostgreSQL setup helper
+├── presentation/                # Reserved for extra slide assets
+├── reports/                     # Reserved for generated reports
+├── requirements.txt             # Optional Python packages
+├── .env.example                 # Environment variable template
+├── start.bat                    # Windows CMD launcher
+├── start.ps1                    # PowerShell launcher
+└── README.md
 ```
 
 ---
 
 ## Setup & Execution
 
-### Option A: Quickstart with SQLite (Zero Configuration)
+### Requirements
 
-1. Clone the repository:
+- Python 3.8 or newer on PATH (`python` or the Windows `py` launcher)
+- No extra packages are required for the current SQLite app
+
+Optional (recommended):
+
 ```bash
-git clone https://github.com/Convoluted-Dense/Sports-Club.git
-cd Sports-Club
+pip install -r requirements.txt
 ```
 
-2. Install Python dependencies:
-```bash
-pip install flask
-```
+This installs `python-dotenv` so a local `.env` file (copied from `.env.example`) is loaded. Copy `.env.example` to `.env` only if you need optional API keys; the server runs without it.
 
-3. Initialize the database and launch the application:
+### Option A: Quickstart with SQLite
+
+1. Clone or open the repository and change into the project folder.
+2. Launch:
+
 ```bash
-# Using the Windows batch script
+# Windows CMD
 start.bat
 
-# Or manually:
-python -m backend.app
+# Windows PowerShell
+.\start.ps1
+
+# Any platform
+python backend/app.py
 ```
 
-4. Open http://localhost:5000 or load frontend/index.html in your browser.
+`python -m backend.app` also works from the project root.
 
----
+3. Open http://localhost:5000 (the launcher opens a browser automatically).
+
+If `sql/sports_club.db` is missing, the server creates it and seeds data from `sql/populate_data.sql`. Existing database files are **not** deleted on startup.
+
+**Default logins (seeded data):**
+
+- Admin: email `Admin` / password `Admin`
+- Members: email as stored / password = email local-part with dots removed  
+  Example: `aarav.sharma@gmail.com` / `aaravsharma`
 
 ### Option B: Interactive Command-Line Tool
 
-Launch the administrative CLI:
 ```bash
 python backend/cli.py
 ```
-Provides quick menus to register members, schedule training sessions, book facilities, and view tournament leaderboards.
+
+Lists tables, previews rows, and executes SQL against `sql/sports_club.db`.
 
 ---
 

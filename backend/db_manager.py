@@ -12,7 +12,12 @@ def hash_password(password):
     """Simple SHA-256 hash for password storage."""
     return hashlib.sha256(password.encode('utf-8')).hexdigest()
 
-def init_sqlite_db(force_recreate=True):
+def init_sqlite_db(force_recreate=False):
+    """Create the SQLite database if needed and seed sample data.
+
+    force_recreate=False is the default so startup never deletes existing data.
+    The admin Reset Database action still calls this with force_recreate=True.
+    """
     if force_recreate and os.path.exists(DB_FILE):
         try:
             os.remove(DB_FILE)
@@ -223,8 +228,77 @@ def init_sqlite_db(force_recreate=True):
     GROUP BY mp.plan_id, mp.plan_name;
     """)
 
+    # ---- PHASE 1 VIEWS: v_club_rosters ----------------------------------------
+    # Pre-aggregates club_member roles per (member_id, club_id) to prevent
+    # duplicate rows for members who hold multiple roles in the same club.
+    # Verified against actual SQLite schema via PRAGMA table_info().
+    cursor.execute("""
+    CREATE VIEW IF NOT EXISTS v_club_rosters AS
+    SELECT
+        c.club_id,
+        c.club_name,
+        s.sport_name,
+        COALESCE(co.name, 'Unassigned')   AS head_coach,
+        co.phone                           AS coach_phone,
+        m.member_id,
+        m.name                             AS member_name,
+        m.email                            AS member_email,
+        cm_agg.tactical_role,
+        m.status                           AS membership_status
+    FROM club c
+    JOIN  sport      s      ON  s.sport_id   = c.sport_id
+    LEFT JOIN coach  co     ON  co.coach_id  = c.coach_id
+    LEFT JOIN (
+        SELECT
+            member_id,
+            club_id,
+            GROUP_CONCAT(role, ', ')  AS tactical_role
+        FROM   club_member
+        GROUP  BY member_id, club_id
+    ) cm_agg ON cm_agg.club_id = c.club_id
+    LEFT JOIN member m ON m.member_id = cm_agg.member_id;
+    """)
+
+    # ---- PHASE 1 VIEWS: v_member_subscription_status --------------------------
+    # Reports the most recent payment per member alongside member account status.
+    # membership_status (member.status) and latest_payment_status (payment.status)
+    # are intentionally named differently — they are independent fields and can
+    # diverge (e.g. Active member with an Expired payment).
+    # No expiry date is computed: payment table has no start/end date columns.
+    # Correlated subquery guarantees exactly one row per member.
+    cursor.execute("""
+    CREATE VIEW IF NOT EXISTS v_member_subscription_status AS
+    SELECT
+        m.member_id,
+        m.name,
+        m.phone,
+        m.email,
+        m.gender,
+        m.status                                    AS membership_status,
+        COALESCE(mp.plan_name,       'No Plan')     AS current_plan,
+        COALESCE(mp.duration_months, 0)             AS plan_duration_months,
+        COALESCE(mp.fee_amount,      0.0)           AS plan_rate,
+        p.payment_date                              AS latest_payment_date,
+        p.payment_mode,
+        COALESCE(p.status,           'No Payment')  AS latest_payment_status,
+        p.amount                                    AS latest_payment_amount,
+        p.transaction_ref
+    FROM member m
+    LEFT JOIN payment p
+           ON p.payment_id = (
+                  SELECT payment_id
+                  FROM   payment
+                  WHERE  member_id = m.member_id
+                  ORDER  BY payment_date DESC, payment_id DESC
+                  LIMIT  1
+              )
+    LEFT JOIN membership_plan mp ON mp.plan_id = p.plan_id;
+    """)
+
     # ---- POPULATE DATA ----
-    populate_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "populate_data.sql")
+    populate_file = os.path.join(PROJECT_ROOT, "sql", "populate_data.sql")
+    if not os.path.exists(populate_file):
+        populate_file = os.path.join(BACKEND_DIR, "populate_data.sql")
     if os.path.exists(populate_file):
         with open(populate_file, "r", encoding="utf-8") as f:
             sql_text = f.read()

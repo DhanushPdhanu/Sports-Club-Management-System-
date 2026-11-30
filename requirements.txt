@@ -1,0 +1,11 @@
+# Sports Club Management System — Python dependencies
+#
+# The current SQLite web app (backend/app.py) runs on the Python 3 standard
+# library: sqlite3, http.server, json, hashlib. Flask and MySQL drivers are
+# not required until later phases.
+
+python-dotenv>=1.0.0
+
+# Planned for later phases (do not install yet unless you need them):
+# flask>=3.0.0
+# mysql-connector-python>=9.0.0

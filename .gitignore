@@ -4,6 +4,9 @@ __pycache__/
 *$py.class
 *.pyc
 
+# Local secrets (copy from .env.example)
+.env
+
 # Virtual environments
 env/
 venv/

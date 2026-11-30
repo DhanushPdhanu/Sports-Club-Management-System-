@@ -16,6 +16,12 @@ BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(BACKEND_DIR) if os.path.basename(BACKEND_DIR) == "backend" else BACKEND_DIR
 DB_FILE = os.path.join(PROJECT_ROOT, "sql", "sports_club.db")
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
+except ImportError:
+    pass
+
 class DualStackServer(HTTPServer):
     """Dual-stack IPv4/IPv6 HTTP Server for seamless Windows localhost resolution."""
     address_family = socket.AF_INET6
@@ -185,7 +191,7 @@ def ensure_db():
     if not os.path.exists(DB_FILE):
         print("Database not found. Initializing...")
         from db_manager import init_sqlite_db
-        init_sqlite_db()
+        init_sqlite_db(force_recreate=False)
 
 def get_db():
     conn = sqlite3.connect(DB_FILE, timeout=15.0)
@@ -194,11 +200,11 @@ def get_db():
     return conn
 
 # ============================================================================
-# COMPLETE ER DIAGRAM & RELATIONAL SCHEMA CONTEXT (12 TABLES, 7 VIEWS)
+# COMPLETE ER DIAGRAM & RELATIONAL SCHEMA CONTEXT (12 TABLES, 6 ACTIVE VIEWS)
 # ============================================================================
 FULL_DB_SCHEMA_CONTEXT = """
 You are an expert AI Database Administrator and SQL Compiler for the 'Sports Club Management System'.
-The database is normalized to Third Normal Form (3NF) in SQLite / PostgreSQL and consists of exactly 12 tables and 7 views.
+The database is normalized to Third Normal Form (3NF) in SQLite and consists of exactly 12 tables and 6 active views.
 
 ### ENTITY RELATIONSHIP DIAGRAM (ERD) & 3NF SCHEMA:
 1. membership_plan(plan_id PK, plan_name, duration_months, fee_amount)
@@ -214,22 +220,40 @@ The database is normalized to Third Normal Form (3NF) in SQLite / PostgreSQL and
 6. member(member_id PK, name, gender [Male/Female], phone, email UNIQUE, password, address, join_date, status [Active/Expired/Pending/Suspended/Inactive])
    - Relationship: 1 Member has Many Payments (1:N), joins Many Clubs via club_member (N:M).
 7. club_member(member_id FK->member, club_id FK->club, role, join_date) [PK: (member_id, club_id, role)]
-   - Bridge Table: Resolves N:M between Member and Club with tactical/positional roles (e.g., Striker, Batsman, Forward, Captain).
-8. payment(payment_id PK, member_id FK->member, plan_id FK->membership_plan, amount, payment_mode [UPI/Credit Card/Debit Card/Net Banking/Cash], payment_date, status [Paid/Pending/Failed/Refunded/Expired], transaction_ref UNIQUE)
-   - Financial Ledger for subscriptions.
-9. training_session(session_id PK, sport_id FK->sport, coach_id FK->coach, venue_id FK->facility, session_date, start_time, end_time, capacity, status [Scheduled/Completed/Cancelled/In Progress/Full])
-10. team(team_id PK, club_id FK->club, team_name, sport_id FK->sport, coach_id FK->coach, created_date, status [Active/Inactive/Suspended])
-11. tournament(tournament_id PK, name, sport_id FK->sport, start_date, end_date, type [Knockout/Round Robin/League/Single Elimination/Open Championship])
-12. fixture(fixture_id PK, tournament_id FK->tournament, team1_id FK->team, team2_id FK->team, fixture_date, venue_id FK->facility, status [Scheduled/Completed/Postponed/Cancelled/Live])
+   - Bridge Table: Resolves N:M between Member and Club. A member may hold multiple roles in the same club
+     (e.g. Captain AND Striker). tactical_role in v_club_rosters aggregates these with GROUP_CONCAT.
+8. payment(payment_id PK, member_id FK->member, plan_id FK->membership_plan, amount, payment_mode [UPI/Credit Card/Debit Card/Net Banking/Cash/Bank Transfer], payment_date, status [Paid/Pending/Failed/Refunded/Expired], transaction_ref UNIQUE)
+   - Financial Ledger for subscriptions. membership_status (member.status) and latest_payment_status
+     (payment.status) are independent fields — do NOT treat latest payment as proof of an active subscription.
+9. training_session(session_id PK, sport_id FK->sport, coach_id FK->coach, venue_id FK->facility, session_date, start_time, end_time, capacity, status [Scheduled/Completed])
+10. team(team_id PK, club_id FK->club, team_name, sport_id FK->sport, coach_id FK->coach, created_date, status [Active])
+11. tournament(tournament_id PK, name, sport_id FK->sport, start_date, end_date, type [Knockout/Round Robin/League])
+12. fixture(fixture_id PK, tournament_id FK->tournament, team1_id FK->team, team2_id FK->team, fixture_date, venue_id FK->facility, status [Scheduled/Completed])
+    - IMPORTANT: fixture stores scheduling only. No score, winner, or result columns exist.
 
-### PRE-BUILT 3NF ANALYTIC VIEWS:
-- v_club_rosters: club_id, club_name, sport_name, head_coach, coach_phone, member_id, member_name, member_email, tactical_role, membership_status
-- v_tournament_standings: tournament_id, tournament_name, sport_name, team_name, matches_played, matches_won, matches_drawn, matches_lost, total_points
-- v_facility_utilization: facility_id, facility_name, facility_type, location, capacity, current_status, total_training_sessions, total_tournament_fixtures, total_events_hosted
-- v_upcoming_fixtures: fixture_id, tournament_name, sport_name, team_1, team_2, fixture_date, venue_name, venue_location, match_status
-- v_financial_revenue_summary: payment_mode, total_transactions, settled_revenue, avg_transaction_size, min_payment, max_payment
-- v_member_subscription_status: member_id, name, phone, email, gender, current_plan, plan_duration_months, plan_rate, latest_payment_date, payment_mode, payment_status, membership_status, transaction_ref
+### PRE-BUILT ANALYTIC VIEWS (6 ACTIVE):
+- v_club_rosters: club_id, club_name, sport_name, head_coach, coach_phone, member_id, member_name,
+    member_email, tactical_role, membership_status
+    [AVAILABLE — 1 row per unique (club_id, member_id); tactical_role uses GROUP_CONCAT for multi-role members]
+- v_member_subscription_status: member_id, name, phone, email, gender, membership_status, current_plan,
+    plan_duration_months, plan_rate, latest_payment_date, payment_mode, latest_payment_status,
+    latest_payment_amount, transaction_ref
+    [AVAILABLE — 1 row per member; membership_status and latest_payment_status are independent fields]
+- v_facility_utilization: facility_id, facility_name, facility_type, location, capacity, current_status,
+    total_training_sessions, total_tournament_fixtures, total_events_hosted
+    [AVAILABLE]
+- v_upcoming_fixtures: fixture_id, tournament_name, sport_name, team1, team2, fixture_date,
+    venue_name, match_status
+    [AVAILABLE]
+- v_financial_revenue_summary: plan_name, total_payments, total_revenue, avg_payment_amount
+    [AVAILABLE]
 - v_team_overview: team_id, team_name, club_name, sport_name, head_coach, created_date, status
+    [AVAILABLE]
+
+### DEFERRED VIEW (DO NOT QUERY):
+- v_tournament_standings: NOT IMPLEMENTED — the fixture table has no score, winner_id, or result
+    columns. A result table must be added in a future phase before standings can be computed.
+    Querying this view will raise: "no such table: v_tournament_standings".
 
 RULES FOR SQL GENERATION:
 1. Return ONLY valid SQLite-compatible SQL inside ```sql ... ```.
@@ -237,6 +261,8 @@ RULES FOR SQL GENERATION:
 3. Handle NULL values with COALESCE where appropriate.
 4. Format currency amounts with proper columns.
 5. Use proper WHERE, GROUP BY, ORDER BY, or Window functions (e.g. DENSE_RANK()).
+6. Never query v_tournament_standings — it does not exist in the database.
+7. Do not infer subscription validity from latest_payment_status alone — use membership_status.
 """
 
 # ============================================================================
@@ -1229,7 +1255,9 @@ LIMIT 50;""",
         )
 
     def _get_schema_info(self):
-        schema_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql")
+        schema_file = os.path.join(PROJECT_ROOT, "sql", "schema.sql")
+        if not os.path.exists(schema_file):
+            schema_file = os.path.join(BACKEND_DIR, "schema.sql")
         content = ""
         if os.path.exists(schema_file):
             with open(schema_file, "r", encoding="utf-8") as f:

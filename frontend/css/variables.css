@@ -1,0 +1,177 @@
+/* ==========================================================================
+   Design Tokens — Sports Club Management System
+   Single source of truth for colors, typography, spacing, shadows, and layout.
+   ========================================================================== */
+
+:root {
+  /* Color Palette (White + Dark Navy) */
+  --bg-body: #f1f5f9;
+  --bg-sidebar: #0f172a;
+  --bg-card: #ffffff;
+  --bg-input: #f8fafc;
+  --bg-elevated: #f1f5f9;
+  --bg-hover: #f8fafc;
+
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-light: rgba(37, 99, 235, 0.1);
+  --secondary: #0f172a;
+
+  --cyan: #06b6d4;
+  --emerald: #10b981;
+  --amber: #f59e0b;
+  --rose: #f43f5e;
+  --purple: #8b5cf6;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --text-white: #ffffff;
+  --text-on-dark: #cbd5e1;
+
+  --border: #e2e8f0;
+  --border-focus: rgba(37, 99, 235, 0.5);
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+  --shadow-primary: 0 4px 12px rgba(37, 99, 235, 0.25);
+  --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.15);
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-icon: 10px;
+  --radius-lg: 12px;
+  --radius-icon-lg: 14px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-pill: 999px;
+  --radius-full: 50%;
+
+  /* Sidebar & Container Dimensions */
+  --sidebar-width: 260px;
+  --sidebar-collapsed: 72px;
+  --content-max-width: 1200px;
+  --checkout-max-width: 1080px;
+  --auth-card-max-width: 440px;
+  --auth-card-wide-max-width: 540px;
+  --modal-max-width: 540px;
+  --invoice-max-width: 680px;
+  --studio-sidebar-width: 300px;
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Typography */
+  --font-display: 'Outfit', sans-serif;
+  --font-body: 'Plus Jakarta Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* Transitions & Z-Index Layers */
+  --transition-fast: 0.15s ease;
+  --transition-base: 0.2s ease;
+  --transition-slow: 0.3s ease;
+  --z-sticky: 10;
+  --z-overlay: 35;
+  --z-sidebar: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+  --z-gateway: 70;
+
+  /* Semantic Surface, Sidebar & Interactive Tokens */
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --border-sidebar: rgba(255, 255, 255, 0.08);
+  --text-on-dark-muted: #64748b;
+  --border-subtle: #f1f5f9;
+  --bg-overlay: rgba(0, 0, 0, 0.5);
+  --bg-overlay-heavy: rgba(15, 23, 42, 0.75);
+
+  --danger-hover: #e11d48;
+  --success-hover: #059669;
+
+  --cyan-light: rgba(6, 182, 212, 0.1);
+  --emerald-light: rgba(16, 185, 129, 0.1);
+  --amber-light: rgba(245, 158, 11, 0.1);
+  --rose-light: rgba(244, 63, 94, 0.1);
+  --purple-light: rgba(139, 92, 246, 0.1);
+
+  --emerald-dark: #059669;
+  --amber-dark: #d97706;
+  --rose-dark: #e11d48;
+  --purple-dark: #7c3aed;
+
+  /* Scrollbar & Skeleton */
+  --scrollbar-track: #f1f5f9;
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
+  --skeleton-base: #f1f5f9;
+  --skeleton-highlight: #e2e8f0;
+
+  /* Status Badge Tokens */
+  --status-active-bg: rgba(16, 185, 129, 0.1);
+  --status-active-text: #059669;
+  --status-active-border: rgba(16, 185, 129, 0.2);
+
+  --status-suspended-bg: rgba(244, 63, 94, 0.1);
+  --status-suspended-text: #e11d48;
+  --status-suspended-border: rgba(244, 63, 94, 0.2);
+
+  --status-expired-bg: rgba(245, 158, 11, 0.1);
+  --status-expired-text: #d97706;
+  --status-expired-border: rgba(245, 158, 11, 0.2);
+
+  --status-pending-bg: rgba(37, 99, 235, 0.1);
+  --status-pending-text: #2563eb;
+  --status-pending-border: rgba(37, 99, 235, 0.2);
+
+  --status-inactive-bg: rgba(100, 116, 139, 0.1);
+  --status-inactive-text: #64748b;
+  --status-inactive-border: rgba(100, 116, 139, 0.2);
+
+  /* Toast Tokens */
+  --toast-success-bg: #ecfdf5;
+  --toast-success-text: #065f46;
+  --toast-success-border: #a7f3d0;
+
+  --toast-error-bg: #fef2f2;
+  --toast-error-text: #991b1b;
+  --toast-error-border: #fecaca;
+
+  --toast-info-bg: #eff6ff;
+  --toast-info-text: #1e40af;
+  --toast-info-border: #bfdbfe;
+
+  --toast-warning-bg: #fffbeb;
+  --toast-warning-text: #92400e;
+  --toast-warning-border: #fde68a;
+
+  /* SQL Editor & Code Viewer Tokens */
+  --bg-editor: #1e293b;
+  --bg-editor-deep: #0f172a;
+  --text-editor-code: #38bdf8;
+  --border-editor: rgba(255, 255, 255, 0.12);
+
+  /* Gradients */
+  --gradient-brand: linear-gradient(135deg, var(--primary), var(--cyan));
+  --gradient-auth: linear-gradient(135deg, #f8fafc 0%, #eff6ff 50%, #f1f5f9 100%);
+  --gradient-studio-hero: linear-gradient(135deg, #ffffff 0%, rgba(37, 99, 235, 0.05) 55%, rgba(6, 182, 212, 0.06) 100%);
+  --gradient-vcard: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0284c7 100%);
+  --gradient-vcard-highlight: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, transparent 70%);
+  --gradient-vcard-chip: linear-gradient(135deg, #fde047, #ca8a04);
+  --gradient-qr-scan: linear-gradient(90deg, transparent, var(--emerald), var(--primary), transparent);
+
+  /* Component Defaults (overridable inline per card) */
+  --card-accent: var(--primary);
+  --icon-bg: var(--primary-light);
+}
