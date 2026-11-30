@@ -11,7 +11,7 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 import webbrowser
 import threading
 
-PORT = 5000
+PORT = int(os.environ.get("PORT", 5000))
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(BACKEND_DIR) if os.path.basename(BACKEND_DIR) == "backend" else BACKEND_DIR
 DB_FILE = os.path.join(PROJECT_ROOT, "sql", "sports_club.db")
@@ -1547,3 +1547,4 @@ def run_server():
 
 if __name__ == "__main__":
     run_server()
+
