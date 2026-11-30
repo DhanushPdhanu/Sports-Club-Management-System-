@@ -1,8 +1,10 @@
 // Sports Club Management System - API Layer
 (function() {
-  const API_BASE = window.location.protocol === 'file:'
-    ? 'http://127.0.0.1:5000'
-    : 'https://sports-club-management-system-imee.onrender.com';
+  const API_BASE = (window.APP_CONFIG && typeof window.APP_CONFIG.API_BASE === 'string')
+    ? window.APP_CONFIG.API_BASE
+    : (window.location.protocol === 'file:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+      ? (window.location.port === '5000' ? '' : 'http://127.0.0.1:5000')
+      : 'https://sports-club-management-system-imee.onrender.com');
   const TOKEN_KEY = 'authToken';
 
   function getToken() {
@@ -45,7 +47,19 @@
       }
 
       const res = await fetch(targetUrl, opts);
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
       const text = await res.text();
+
+      if (!contentType.includes('application/json') && text && !text.trim().startsWith('{') && !text.trim().startsWith('[')) {
+        const unavailableMsg = (res.status === 502 || res.status === 503 || res.status === 504)
+          ? `Backend service is temporarily unavailable or starting up (HTTP ${res.status}). Please try again shortly.`
+          : `Unexpected non-JSON response from server (HTTP ${res.status}).`;
+        return {
+          error: unavailableMsg,
+          status: res.status,
+          success: false
+        };
+      }
 
       let data;
       try {

@@ -14,13 +14,31 @@ import threading
 PORT = int(os.environ.get("PORT", 5000))
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(BACKEND_DIR) if os.path.basename(BACKEND_DIR) == "backend" else BACKEND_DIR
-DB_FILE = os.path.join(PROJECT_ROOT, "sql", "sports_club.db")
 
 try:
     from dotenv import load_dotenv
     load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
 except ImportError:
     pass
+
+DB_FILE = os.environ.get("DATABASE_PATH") or os.path.join(PROJECT_ROOT, "sql", "sports_club.db")
+
+ALLOWED_ORIGINS = {
+    "https://sports-club-management-system-frontend-8e7027ihd.vercel.app",
+    "http://localhost:5000",
+    "http://127.0.0.1:5000",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:5500",
+    "http://127.0.0.1:5500",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+}
+_extra_origins = os.environ.get("CORS_ORIGINS", "")
+if _extra_origins:
+    for _orig in _extra_origins.split(","):
+        if _orig.strip():
+            ALLOWED_ORIGINS.add(_orig.strip().rstrip("/"))
 
 class DualStackServer(HTTPServer):
     """Dual-stack IPv4/IPv6 HTTP Server for seamless Windows localhost resolution."""
@@ -270,14 +288,32 @@ RULES FOR SQL GENERATION:
 # ============================================================================
 class DBMSRequestHandler(SimpleHTTPRequestHandler):
 
+    def _get_cors_origin(self):
+        origin = (self.headers.get('Origin') or '').strip().rstrip('/')
+        if not origin:
+            return '*'
+        if origin in ALLOWED_ORIGINS or origin == 'null':
+            return origin
+        if origin.startswith('http://localhost:') or origin.startswith('http://127.0.0.1:'):
+            return origin
+        if origin.startswith('https://') and origin.endswith('.vercel.app'):
+            return origin
+        return 'https://sports-club-management-system-frontend-8e7027ihd.vercel.app'
+
     def end_headers(self):
-        self.send_header('Access-Control-Allow-Origin', '*')
+        cors_origin = self._get_cors_origin()
+        self.send_header('Access-Control-Allow-Origin', cors_origin)
+        if cors_origin != '*':
+            self.send_header('Vary', 'Origin')
+            self.send_header('Access-Control-Allow-Credentials', 'true')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, DELETE')
         self.send_header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Accept')
+        self.send_header('Access-Control-Max-Age', '86400')
         super().end_headers()
 
     def do_OPTIONS(self):
-        self.send_response(200)
+        self.send_response(204)
+        self.send_header('Content-Length', '0')
         self.end_headers()
 
     def translate_path(self, path):
@@ -305,36 +341,42 @@ class DBMSRequestHandler(SimpleHTTPRequestHandler):
         path = parsed.path
         qp = urllib.parse.parse_qs(parsed.query)
 
-        if path == "/api/summary":
-            self.send_json(self._get_summary())
-        elif path == "/api/tables":
-            self.send_json(self._get_tables())
-        elif path.startswith("/api/table/"):
-            self.send_json(self._get_table_data(path[len("/api/table/"):], qp))
-        elif path == "/api/predefined_queries":
-            self.send_json(PREDEFINED_QUERIES)
-        elif path == "/api/schema":
-            self.send_json(self._get_schema_info())
-        elif path == "/api/sports":
-            self.send_json(self._get_sports())
-        elif path == "/api/clubs":
-            self.send_json(self._get_clubs())
-        elif path == "/api/plans":
-            self.send_json(self._get_plans())
-        elif path == "/api/member/profile":
-            self.send_json(self._get_member_profile(self._get_auth_token()))
-        elif path == "/api/member/clubs":
-            self.send_json(self._get_member_clubs(self._get_auth_token()))
-        elif path == "/api/member/payments":
-            self.send_json(self._get_member_payments(self._get_auth_token()))
-        elif path == "/api/member/sessions":
-            self.send_json(self._get_member_sessions(self._get_auth_token()))
-        elif path == "/api/member/fixtures":
-            self.send_json(self._get_member_fixtures(self._get_auth_token()))
-        elif path == "/api/admin/members":
-            self.send_json(self._get_admin_members(self._get_auth_token()))
-        elif path == "/api/facilities":
-            self.send_json(self._get_facilities())
+        if path.startswith("/api/"):
+            try:
+                if path == "/api/summary":
+                    self.send_json(self._get_summary())
+                elif path == "/api/tables":
+                    self.send_json(self._get_tables())
+                elif path.startswith("/api/table/"):
+                    self.send_json(self._get_table_data(path[len("/api/table/"):], qp))
+                elif path == "/api/predefined_queries":
+                    self.send_json(PREDEFINED_QUERIES)
+                elif path == "/api/schema":
+                    self.send_json(self._get_schema_info())
+                elif path == "/api/sports":
+                    self.send_json(self._get_sports())
+                elif path == "/api/clubs":
+                    self.send_json(self._get_clubs())
+                elif path == "/api/plans":
+                    self.send_json(self._get_plans())
+                elif path == "/api/member/profile":
+                    self.send_json(self._get_member_profile(self._get_auth_token()))
+                elif path == "/api/member/clubs":
+                    self.send_json(self._get_member_clubs(self._get_auth_token()))
+                elif path == "/api/member/payments":
+                    self.send_json(self._get_member_payments(self._get_auth_token()))
+                elif path == "/api/member/sessions":
+                    self.send_json(self._get_member_sessions(self._get_auth_token()))
+                elif path == "/api/member/fixtures":
+                    self.send_json(self._get_member_fixtures(self._get_auth_token()))
+                elif path == "/api/admin/members":
+                    self.send_json(self._get_admin_members(self._get_auth_token()))
+                elif path == "/api/facilities":
+                    self.send_json(self._get_facilities())
+                else:
+                    self.send_json({"success": False, "error": "Unknown API endpoint"}, 404)
+            except Exception as e:
+                self.send_json({"success": False, "error": f"Server error: {str(e)}"}, 500)
         else:
             super().do_GET()
 
@@ -343,37 +385,48 @@ class DBMSRequestHandler(SimpleHTTPRequestHandler):
         path = parsed.path
         data = self._read_json_body()
 
-        if path == "/api/auth/login":
-            self.send_json(self._login(data))
-        elif path == "/api/auth/register":
-            self.send_json(self._register(data))
-        elif path == "/api/auth/logout":
-            self.send_json(self._logout(self._get_auth_token()))
-        elif path == "/api/auth/check":
-            self.send_json(self._check_auth(self._get_auth_token()))
-        elif path == "/api/query":
-            self.send_json(self._execute_sql(data.get("sql", "")))
-        elif path == "/api/smart_sql":
-            self.send_json(self._smart_sql_query(data))
-        elif path == "/api/admin/member/status":
-            self.send_json(self._update_member_status(self._get_auth_token(), data))
-        elif path == "/api/member/payment":
-            self.send_json(self._member_pay(self._get_auth_token(), data))
-        elif path == "/api/member/club/join":
-            self.send_json(self._member_join_club(self._get_auth_token(), data))
-        elif path == "/api/member/club/leave":
-            self.send_json(self._member_leave_club(self._get_auth_token(), data))
-        elif path == "/api/reset":
-            self.send_json(self._reset_db())
-        else:
-            self.send_json({"error": "Unknown endpoint"}, 404)
+        try:
+            if path == "/api/auth/login":
+                self._send_result(self._login(data))
+            elif path == "/api/auth/register":
+                self._send_result(self._register(data))
+            elif path == "/api/auth/logout":
+                self.send_json(self._logout(self._get_auth_token()))
+            elif path == "/api/auth/check":
+                self.send_json(self._check_auth(self._get_auth_token()))
+            elif path == "/api/query":
+                self.send_json(self._execute_sql(data.get("sql", "")))
+            elif path == "/api/smart_sql":
+                self.send_json(self._smart_sql_query(data))
+            elif path == "/api/admin/member/status":
+                self.send_json(self._update_member_status(self._get_auth_token(), data))
+            elif path == "/api/member/payment":
+                self.send_json(self._member_pay(self._get_auth_token(), data))
+            elif path == "/api/member/club/join":
+                self.send_json(self._member_join_club(self._get_auth_token(), data))
+            elif path == "/api/member/club/leave":
+                self.send_json(self._member_leave_club(self._get_auth_token(), data))
+            elif path == "/api/reset":
+                self.send_json(self._reset_db())
+            else:
+                self.send_json({"success": False, "error": "Unknown endpoint"}, 404)
+        except Exception as e:
+            self.send_json({"success": False, "error": f"Server error: {str(e)}"}, 500)
 
     # ---- Helpers ----
+    def _send_result(self, result):
+        if isinstance(result, tuple) and len(result) == 2:
+            self.send_json(result[0], result[1])
+        else:
+            self.send_json(result)
+
     def send_json(self, data, status=200):
+        payload = json.dumps(data, default=str).encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(payload)))
         self.end_headers()
-        self.wfile.write(json.dumps(data, default=str).encode('utf-8'))
+        self.wfile.write(payload)
 
     def _read_json_body(self):
         length = int(self.headers.get('Content-Length', 0))
@@ -409,13 +462,13 @@ class DBMSRequestHandler(SimpleHTTPRequestHandler):
         password = (data.get("password") or "").strip()
 
         if not email or not password:
-            return {"success": False, "error": "Email and password are required."}
+            return {"success": False, "error": "Email and password are required."}, 400
 
         # Admin login (support Admin or admin)
         if email.lower() == "admin" and password in ("Admin", "admin"):
             token = f"admin-{uuid.uuid4()}"
             SESSIONS[token] = {"role": "admin", "member_id": None, "name": "Admin"}
-            return {"success": True, "token": token, "role": "admin", "name": "Admin"}
+            return {"success": True, "token": token, "role": "admin", "name": "Admin"}, 200
 
         # Member login
         conn = get_db()
@@ -425,14 +478,14 @@ class DBMSRequestHandler(SimpleHTTPRequestHandler):
         conn.close()
 
         if not row:
-            return {"success": False, "error": "No account found with that email address."}
+            return {"success": False, "error": "No account found with that email address."}, 401
 
         stored_hash = row["password"]
         if hash_password(password) != stored_hash:
-            return {"success": False, "error": "Incorrect password."}
+            return {"success": False, "error": "Incorrect password."}, 401
 
         if row["status"] in ("Suspended", "Inactive"):
-            return {"success": False, "error": f"Your account status is '{row['status']}'. Login access is restricted. Please contact the administrator."}
+            return {"success": False, "error": f"Your account status is '{row['status']}'. Login access is restricted. Please contact the administrator."}, 403
 
         token = str(uuid.uuid4())
         SESSIONS[token] = {"role": "member", "member_id": row["member_id"], "name": row["name"]}
@@ -443,7 +496,7 @@ class DBMSRequestHandler(SimpleHTTPRequestHandler):
             "name": row["name"],
             "member_id": row["member_id"],
             "status": row["status"]
-        }
+        }, 200
 
     def _register(self, data):
         name = (data.get("name") or "").strip()
@@ -456,11 +509,11 @@ class DBMSRequestHandler(SimpleHTTPRequestHandler):
         club_id = data.get("club_id")
 
         if not all([name, gender, phone, email, password, address]):
-            return {"success": False, "error": "All profile fields are required."}
+            return {"success": False, "error": "All profile fields are required."}, 400
         if gender not in ("Male", "Female"):
-            return {"success": False, "error": "Gender must be Male or Female."}
+            return {"success": False, "error": "Gender must be Male or Female."}, 400
         if '@' not in email:
-            return {"success": False, "error": "Please enter a valid email address."}
+            return {"success": False, "error": "Please enter a valid email address."}, 400
 
         pwd_hash = hash_password(password)
         conn = get_db()
@@ -470,7 +523,7 @@ class DBMSRequestHandler(SimpleHTTPRequestHandler):
         c.execute("SELECT member_id FROM member WHERE LOWER(email) = LOWER(?)", (email,))
         if c.fetchone():
             conn.close()
-            return {"success": False, "error": "An account with this email already exists."}
+            return {"success": False, "error": "An account with this email already exists."}, 409
 
         try:
             c.execute("""
@@ -534,10 +587,10 @@ class DBMSRequestHandler(SimpleHTTPRequestHandler):
                 "name": name,
                 "member_id": member_id,
                 "payment": payment_info
-            }
+            }, 201
         except Exception as e:
             conn.close()
-            return {"success": False, "error": str(e)}
+            return {"success": False, "error": str(e)}, 500
 
     def _logout(self, token):
         SESSIONS.pop(token, None)

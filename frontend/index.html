@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="js/config.js"></script>
   <style>
     /* ===== DESIGN SYSTEM ===== */
     :root {
@@ -2400,11 +2401,12 @@
 <!-- JAVASCRIPT -->
 <!-- ===================================================================== -->
 <script>
-// Automatically determine backend API root
-// If running from file:// or other port (e.g. VS Code Live Server 5500), connect to http://127.0.0.1:5000
-const API_BASE = (window.location.protocol === 'file:' || (window.location.port !== '5000' && window.location.port !== ''))
-  ? 'http://127.0.0.1:5000'
-  : '';
+// Centralized backend API root from js/config.js (Render in production, localhost:5000 in local dev)
+const API_BASE = (window.APP_CONFIG && typeof window.APP_CONFIG.API_BASE === 'string')
+  ? window.APP_CONFIG.API_BASE
+  : (window.location.protocol === 'file:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+    ? (window.location.port === '5000' ? '' : 'http://127.0.0.1:5000')
+    : 'https://sports-club-management-system-imee.onrender.com');
 
 // ===== STATE =====
 let authToken = localStorage.getItem('dbms_token') || '';
@@ -2425,10 +2427,13 @@ async function checkServerConnection() {
   const el = document.getElementById('server-status-pill');
   if (!el) return;
   const targetHost = API_BASE || window.location.origin;
+  let displayHost = targetHost;
+  try { displayHost = new URL(targetHost).host; } catch(_) {}
   try {
     const res = await fetch(API_BASE + '/api/tables', { method: 'GET' });
-    if (res.ok) {
-      el.innerHTML = '<span style="color:#10b981;">●</span> Backend Online (' + (API_BASE ? '127.0.0.1:5000' : 'Port 5000') + ')';
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.ok && contentType.includes('application/json')) {
+      el.innerHTML = `<span style="color:#10b981;">●</span> Backend Online (${displayHost})`;
       el.style.borderColor = 'rgba(16,185,129,0.35)';
       el.style.background = 'rgba(16,185,129,0.1)';
       el.style.color = '#6ee7b7';
@@ -2436,7 +2441,10 @@ async function checkServerConnection() {
       throw new Error('HTTP ' + res.status);
     }
   } catch(err) {
-    el.innerHTML = '<span style="color:#ef4444;">●</span> Backend Offline — Run: <code>python app.py</code>';
+    const isLocal = !API_BASE || API_BASE.includes('127.0.0.1') || API_BASE.includes('localhost');
+    el.innerHTML = isLocal
+      ? '<span style="color:#ef4444;">●</span> Backend Offline — Run: <code>python backend/app.py</code>'
+      : `<span style="color:#f59e0b;">●</span> Backend Waking / Offline (${displayHost})`;
     el.style.borderColor = 'rgba(239,68,68,0.4)';
     el.style.background = 'rgba(239,68,68,0.12)';
     el.style.color = '#fca5a5';
@@ -2457,27 +2465,26 @@ async function handleLogin(e) {
   const password = document.getElementById('login-password').value;
   const errEl = document.getElementById('login-error');
   errEl.classList.remove('visible');
-  try {
-    const res = await fetch(API_BASE + '/api/auth/login', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({email, password})
-    });
-    const data = await res.json();
-    if (data.success) {
-      authToken = data.token; currentRole = data.role; currentName = data.name;
-      localStorage.setItem('dbms_token', authToken);
-      localStorage.setItem('dbms_role', currentRole);
-      localStorage.setItem('dbms_name', currentName);
-      if (data.role === 'admin') { enterAdmin(); }
-      else { enterMember(); }
-    } else {
-      errEl.textContent = data.error; errEl.classList.add('visible');
-    }
-  } catch (err) {
+  const data = await fetchJson('/api/auth/login', 'POST', { email, password });
+  if (data && data.success) {
+    authToken = data.token; currentRole = data.role; currentName = data.name;
+    localStorage.setItem('dbms_token', authToken);
+    localStorage.setItem('dbms_role', currentRole);
+    localStorage.setItem('dbms_name', currentName);
+    if (data.role === 'admin') { enterAdmin(); }
+    else { enterMember(); }
+  } else if (data && data.networkError) {
     const host = API_BASE || window.location.origin;
-    errEl.innerHTML = `<strong>Connection error:</strong> Unable to connect to backend server at <code>${host}</code>.<br><span style="font-size:0.8rem;opacity:0.85;">Please make sure <code>python app.py</code> is running in your terminal.</span>`;
+    const isLocal = !API_BASE || API_BASE.includes('127.0.0.1') || API_BASE.includes('localhost');
+    const hint = isLocal
+      ? 'Please make sure <code>python backend/app.py</code> is running in your terminal.'
+      : 'The Render backend may be waking up from sleep or unreachable. Please wait a few seconds and try again.';
+    errEl.innerHTML = `<strong>Connection error:</strong> Unable to connect to backend server at <code>${host}</code>.<br><span style="font-size:0.8rem;opacity:0.85;">${hint}</span>`;
     errEl.classList.add('visible');
     checkServerConnection();
+  } else {
+    errEl.textContent = (data && data.error) ? data.error : 'Login failed. Please check your credentials.';
+    errEl.classList.add('visible');
   }
 }
 
@@ -2885,24 +2892,14 @@ async function submitBankAuthorization() {
         payment_mode: selectedPayMode,
         transaction_ref: txnRef
       };
-      const res = await fetch(API_BASE + '/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      resData = await res.json();
+      resData = await fetchJson('/api/auth/register', 'POST', payload);
     } else if (pendingCheckout.type === 'renewal') {
       const payload = {
         plan_id: pendingCheckout.plan_id,
         payment_mode: selectedPayMode,
         transaction_ref: txnRef
       };
-      const res = await fetch(API_BASE + '/api/member/payment', {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify(payload)
-      });
-      resData = await res.json();
+      resData = await fetchJson('/api/member/payment', 'POST', payload);
     }
 
     if (resData && (resData.success || resData.token)) {
@@ -3305,12 +3302,7 @@ async function handleJoinClub(clubId, clubName) {
   if (alertEl) alertEl.style.display = 'none';
 
   try {
-    const res = await fetch(API_BASE + '/api/member/club/join', {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({ club_id: clubId, role: role })
-    });
-    const data = await res.json();
+    const data = await fetchJson('/api/member/club/join', 'POST', { club_id: clubId, role: role });
 
     if (alertEl) {
       alertEl.style.display = 'block';
@@ -3353,12 +3345,7 @@ async function handleLeaveClub(clubId, clubName, role) {
   if (alertEl) alertEl.style.display = 'none';
 
   try {
-    const res = await fetch(API_BASE + '/api/member/club/leave', {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({ club_id: clubId, role: role })
-    });
-    const data = await res.json();
+    const data = await fetchJson('/api/member/club/leave', 'POST', { club_id: clubId, role: role });
 
     if (alertEl) {
       alertEl.style.display = 'block';
@@ -3930,11 +3917,7 @@ async function setMemberAccess(memberId, newStatus, evt) {
   // Ensure admin token is active
   if (!authToken || !authToken.startsWith('admin-')) {
     try {
-      const reAuth = await fetch(API_BASE + '/api/auth/login', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({email: 'admin', password: 'admin'})
-      }).then(r => r.json());
+      const reAuth = await fetchJson('/api/auth/login', 'POST', {email: 'admin', password: 'admin'});
       if (reAuth && reAuth.success) {
         authToken = reAuth.token;
         currentRole = 'admin';
@@ -3951,11 +3934,7 @@ async function setMemberAccess(memberId, newStatus, evt) {
 
     // Auto-recover session if unauthorized
     if (res && res.error && res.error.includes('Unauthorized')) {
-      const reAuth = await fetch(API_BASE + '/api/auth/login', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({email: 'admin', password: 'admin'})
-      }).then(r => r.json());
+      const reAuth = await fetchJson('/api/auth/login', 'POST', {email: 'admin', password: 'admin'});
       if (reAuth && reAuth.success) {
         authToken = reAuth.token;
         localStorage.setItem('dbms_token', authToken);
@@ -4028,19 +4007,55 @@ function exportQueryCSV() {
 
 // ===== HELPERS =====
 async function fetchJson(url, method='GET', body=null) {
+  const upperMethod = String(method || 'GET').toUpperCase();
   const fullUrl = url.startsWith('http') ? url : (API_BASE + url);
-  const opts = { method, headers: authHeaders() };
-  if (body) opts.body = JSON.stringify(body);
-  try { const r = await fetch(fullUrl, opts); return await r.json(); }
-  catch (e) { return { error: e.message }; }
+  const opts = { method: upperMethod, headers: authHeaders() };
+  if (body !== null && body !== undefined && upperMethod !== 'GET' && upperMethod !== 'HEAD') {
+    opts.body = typeof body === 'string' ? body : JSON.stringify(body);
+  }
+  try {
+    const r = await fetch(fullUrl, opts);
+    const contentType = (r.headers.get('content-type') || '').toLowerCase();
+    const rawText = await r.text();
+
+    if (!contentType.includes('application/json') && rawText && !rawText.trim().startsWith('{') && !rawText.trim().startsWith('[')) {
+      const msg = (r.status === 502 || r.status === 503 || r.status === 504)
+        ? `Backend service is temporarily unavailable or waking up (HTTP ${r.status}). Please try again in a few seconds.`
+        : `Unexpected server response (HTTP ${r.status}, non-JSON).`;
+      return { success: false, status: r.status, error: msg };
+    }
+
+    let data = {};
+    try {
+      data = rawText ? JSON.parse(rawText) : {};
+    } catch (_) {
+      return {
+        success: false,
+        status: r.status,
+        error: r.ok ? 'Invalid JSON response from server.' : `HTTP ${r.status}: ${r.statusText || 'Request failed'}`
+      };
+    }
+
+    if (!r.ok && data && typeof data === 'object' && !Array.isArray(data)) {
+      if (!data.error) data.error = `HTTP ${r.status}: ${r.statusText || 'Request failed'}`;
+      if (data.success === undefined) data.success = false;
+    }
+    return data;
+  } catch (e) {
+    return {
+      success: false,
+      networkError: true,
+      error: e.message || 'Unable to connect to backend server.'
+    };
+  }
 }
 
 // ===== LOAD REGISTRATION DROPDOWNS =====
 async function loadRegistrationOptions() {
   try {
     const [plans, clubs] = await Promise.all([
-      fetch(API_BASE + '/api/plans').then(r => r.json()),
-      fetch(API_BASE + '/api/clubs').then(r => r.json())
+      fetchJson('/api/plans'),
+      fetchJson('/api/clubs')
     ]);
     if (Array.isArray(plans)) {
       globalPlans = plans;
